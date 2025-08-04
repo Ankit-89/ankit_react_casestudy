@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
-import TrashIcon from "../icons/TrashIcon";
-import { Column, Id } from "../types";
+import { useMemo } from "react";
+import { useDroppable } from "@dnd-kit/core";
 import { useSortable, SortableContext } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import TrashIcon from "../icons/TrashIcon";
+import { Column, Id } from "../types";
 import { Issue } from "../types";
 import TaskCard from "./TaskCard";
 
@@ -11,7 +12,7 @@ interface Props {
   tasks: Issue[];
   deleteTask: (id: Id) => void;
   updateTask: (id: Id, content: string) => void;
-  onTaskClick?: (task: Issue) => void;
+  onTaskClick: (task: Issue) => void;
   onClick?: () => void;
   darkMode: boolean;
 }
@@ -23,6 +24,7 @@ const ColumnContainer = (props: Props) => {
     deleteTask,
     updateTask,
     darkMode,
+    onTaskClick
   } = props;
   const tasksIds = useMemo(() => {
     return tasks.map((task) => task.id);
@@ -38,6 +40,8 @@ const ColumnContainer = (props: Props) => {
     id: column.id,
     data: { type: "Column", column },
   });
+
+  const { setNodeRef: setDroppableNodeRef } = useDroppable({ id: column.id });
   const style = {
     transition,
     transform: CSS.Transform.toString(transform),
@@ -55,13 +59,9 @@ const ColumnContainer = (props: Props) => {
     );
   }
 
-  function onTaskClick(_task: Issue): void {
-    throw new Error("Function not implemented.");
-  }
-
   return (
     <div
-      ref={setNodeRef}
+      ref={setDroppableNodeRef}
       style={style}
       className={`${
         darkMode ? "bg-columnBackgroundColor" : "bg-lightBackgroundGrey"

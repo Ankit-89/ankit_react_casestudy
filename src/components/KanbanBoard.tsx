@@ -15,8 +15,8 @@ import { SortableContext, arrayMove } from "@dnd-kit/sortable";
 import { createPortal } from "react-dom";
 import TaskCard from "./TaskCard";
 import IssueDetail from "./IssueDetail";
-import { usePolling } from "../hooks/usePolling";
-import PlusIcon from "../icons/PlusIcon";
+import UndoToggle from "../common/undoToggle";
+import issueData from "../data/issues.json";
 
 const KanbanBoard = () => {
   const defaultColumns: Column[] = [
@@ -27,9 +27,11 @@ const KanbanBoard = () => {
   const [columns, setColumns] = useState<Column[]>(defaultColumns);
   const [activeColumn, setActiveColumn] = useState<Column | null>(null);
   const [activeTask, setActiveTask] = useState<Issue | null>(null);
-  const [tasks, setTasks] = useState<Issue[]>([]);
+  const [tasks, setTasks] = useState<Issue[]>(issueData);
   const [searchTerm, setSearchTerm] = useState("");
   const [sortBy, setSortBy] = useState<"id" | "content">("id");
+  const [assigneeList, setAssigneeList] = useState<string[]>([]);
+  const [setelectedAssignee, setSelectedAssignee] = useState<string>("");
   const [recentIssues, setRecentIssues] = useState<Issue[]>([]);
   const [showSidebar, setShowSidebar] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Issue | null>(null);
@@ -56,14 +58,12 @@ const KanbanBoard = () => {
   const filteredTasks = useMemo(() => {
     if (!searchTerm) return tasks;
     return tasks.filter((task) =>
-      task.content.toLowerCase().includes(searchTerm.toLowerCase())
+      task.title.toLowerCase().includes(searchTerm.toLowerCase())
     );
   }, [tasks, searchTerm]);
 
   const sortedTasks = useMemo(() => {
-    return [...filteredTasks].sort(
-      (a, b) => (b.priority ?? 0) - (a.priority ?? 0)
-    );
+    return [...filteredTasks].sort((a, b) => b.severity - a.severity);
   }, [filteredTasks]);
 
   const paginatedTasks = useMemo(() => {
@@ -79,22 +79,19 @@ const KanbanBoard = () => {
     setRecentIssues(tasks.filter((task) => recentIds.includes(task.id)));
   }, [tasks, showSidebar]);
 
-  usePolling(() => {
-    // fetchTasks().then(setTasks);
-  }, 5000);
+  useEffect(() => {
+    if (issueData) {
+      const assignees = Array.from(new Set(tasks.map((task) => task.assignee)));
+      setAssigneeList(assignees);
+    }
+  }, [issueData]);
 
-  const generateId = () => {
-    return Math.floor(Math.random() * 1000) + 1;
-  };
-
-  const createTask = () => {
-    const newTask: Issue = {
-      id: generateId(),
-      content: `Task ${tasks.length + 1}`,
-      status: "backlog",
-    };
-    setTasks([...tasks, newTask]);
-  };
+  useEffect(() => {
+    if (setelectedAssignee) {
+      const filteredTasks = issueData.filter((task => task.assignee === setelectedAssignee));
+      setTasks(filteredTasks);
+    }
+  }, [setelectedAssignee, issueData]);
 
   const deleteTask = (id: Id) => {
     const newTasks = tasks.filter((task) => task.id !== id);
@@ -161,7 +158,6 @@ const KanbanBoard = () => {
   const onDragOver = (event: DragOverEvent) => {
     const { active, over } = event;
     if (!over) return;
-
     const activeId = active.id;
     const overId = over.id;
 
@@ -181,6 +177,7 @@ const KanbanBoard = () => {
     }
 
     const isOverAColumn = over.data.current?.type === "Column";
+
     //dorpping a task over another coloumn
     if (isActiveATask && isOverAColumn) {
       setTasks((tasks) => {
@@ -190,7 +187,7 @@ const KanbanBoard = () => {
     }
   };
 
-  const moveTask = (id: Id, newStatus: "backlog" | "inprogress" | "done") => {
+  const moveTask = (id: Id, newStatus: string) => {
     const task = tasks.find((t) => t.id === id);
     if (!task) return;
     const prevStatus = task.status;
@@ -228,6 +225,10 @@ const KanbanBoard = () => {
     }
   };
 
+  const sortByPriority = () => {
+    setTasks((tasks) => [...tasks].sort((a, b) => b.severity - a.severity));
+  };
+
   return (
     <div
       className={
@@ -245,7 +246,7 @@ const KanbanBoard = () => {
         {darkMode ? "Light Mode" : "Dark Mode"}
       </button>
       <div className="m-auto gap-2 items-center verflow-x-auto overflow-y-hidden px-[40px]">
-        <div className="m-auto flex gap-2 py-4">
+        <div className="m-auto text-black flex gap-2 py-4">
           <input
             type="text"
             placeholder="Search tasks..."
@@ -254,23 +255,24 @@ const KanbanBoard = () => {
             className="p-2 border rounded"
           />
           <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as "id" | "content")}
+            value={setelectedAssignee}
+            onChange={(e) => setSelectedAssignee(e.target.value)}
             className="p-2 border rounded"
           >
-            <option value="id">Sort by ID</option>
-            <option value="content">Sort by Content</option>
+            <option value={""}>{"Select Assignee"}</option>
+            {assigneeList.map((assignee) => (
+              <option key={assignee} value={assignee}>
+                {assignee}
+              </option>
+            ))}
           </select>
           <button
-            onClick={() => {
-              createTask();
-            }}
+            onClick={sortByPriority}
             className={`${
               darkMode ? "bg-gray-900 text-white" : "bg-white text-black"
             } flex gap-2 items-center border rounded-md p-2 over:bg-mainBackgroundColor hover:text-rose-500 active:bg-black`}
           >
-            <PlusIcon />
-            Add Task
+            Sort by Priority Score
           </button>
         </div>
         <DndContext
@@ -307,6 +309,7 @@ const KanbanBoard = () => {
                   deleteTask={deleteTask}
                   updateTask={updateTask}
                   darkMode={darkMode}
+                  onTaskClick={setSelectedTask}
                 />
               )}
               {activeTask && (
@@ -328,18 +331,7 @@ const KanbanBoard = () => {
           />
         )}
       </div>
-      {pendingMove && (
-        <div
-          className={`${
-            darkMode ? "bg-white text-black" : "bg-black text-white"
-          } fixed bottom-4 right-4 p-4 rounded shadow`}
-        >
-          <span>Task moved! </span>
-          <button onClick={undoMove} className="ml-2 underline text-blue-700">
-            Undo
-          </button>
-        </div>
-      )}
+      {pendingMove && <UndoToggle darkMode={darkMode} undoMove={undoMove} />}
       <div
         className={`${
           darkMode ? "text-white" : "text-black"
